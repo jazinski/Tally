@@ -6,9 +6,11 @@
 //  synthetic clocks.
 //
 //  Run:  swiftc -parse-as-library -O \
+//          -F "$(pwd)/Frameworks" \
+//          -Xlinker -rpath -Xlinker "@executable_path/../Frameworks" \
 //          -framework AppKit -framework CoreGraphics -framework ApplicationServices \
-//          -o build/enginetest ActivityEngine.swift FocusEngine.swift tools/test-engine.swift
-//        ./build/enginetest   (exit 0 = all pass)
+//          -o build/enginetest ActivityEngine.swift FocusEngine.swift tools/test-engine.swift \
+//        && ./build/enginetest   (exit 0 = all pass)
 //
 
 import AppKit
