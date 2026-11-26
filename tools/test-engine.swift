@@ -78,16 +78,16 @@ enum EngineTest {
         check("slack → Comms", e.classify(app: "Slack", title: "#general") == "Comms")
         check("messages → Comms", e.classify(app: "Messages", title: "Mom") == "Comms")
         check("mail → Comms", e.classify(app: "Mail", title: "Invoice") == "Comms")
-        check("safari → Other", e.classify(app: "Safari", title: "the news") == "Other")
-        check("chrome → Other", e.classify(app: "Google Chrome", title: "docs") == "Other")
-        check("arc → Other", e.classify(app: "Arc", title: "spaces") == "Other")
-        check("figma → Other (design later)", e.classify(app: "Figma", title: "Dashboard") == "Other")
+        check("safari → Browsing", e.classify(app: "Safari", title: "the news") == "Browsing")
+        check("chrome → Browsing", e.classify(app: "Google Chrome", title: "docs") == "Browsing")
+        check("arc → Browsing", e.classify(app: "Arc", title: "spaces") == "Browsing")
+        check("figma → Design", e.classify(app: "Figma", title: "Dashboard") == "Design")
         check("unknown → Other", e.classify(app: "WeirdApp", title: "stuff") == "Other")
 
-        // rules card CRUD + persistence. "Notion" sidesteps every built-in
-        // rule — first-match-wins means an appended rule never beats them.
+        // Rules card CRUD + persistence. Use an app/title pair that no
+        // built-in rule claims so the appended user rule can win.
         e.addRule(pattern: "linear", categoryName: "Design")
-        check("user rule matches window title", e.classify(app: "Notion", title: "Linear — Eng board") == "Design")
+        check("user rule matches window title", e.classify(app: "Acme", title: "Linear — Eng board") == "Design")
         let stored = UserDefaults.standard.data(forKey: ActivityDefaults.rules)
             .flatMap { try? JSONDecoder().decode([CategoryRule].self, from: $0) } ?? []
         check("rule persisted to defaults", stored.contains { $0.pattern == "linear" && $0.categoryName == "Design" })
@@ -128,7 +128,8 @@ enum EngineTest {
 
         let dispPane = ActivityEngine.classifyContext(appID: "com.apple.systempreferences", appName: "System Settings",
                                                       title: "Displays", override: nil, rules: rules)
-        check("displays pane not redacted", dispPane.category == "Other" && dispPane.title == "Displays")
+        check("displays pane classified Admin, not redacted",
+              dispPane.category == "Admin" && dispPane.title == "Displays")
 
         let focusOverride = ActivityEngine.classifyContext(appID: "com.apple.dt.Xcode", appName: "Xcode",
                                                            title: "main.swift", override: "Focus", rules: rules)

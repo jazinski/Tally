@@ -108,6 +108,10 @@ final class DayStore {
         queue.sync { Self.read(day, from: daysDirectory, decoder: decoder) }
     }
 
+    func todaySegments() -> [ActivitySegment] {
+        segments(forDay: Day.string(for: Date()))
+    }
+
     private static func read(_ day: String, from directory: URL, decoder: JSONDecoder) -> [ActivitySegment] {
         guard let data = try? Data(contentsOf: directory.appendingPathComponent("\(day).json")) else { return [] }
         return (try? decoder.decode([ActivitySegment].self, from: data)) ?? []
@@ -172,24 +176,77 @@ final class ActivityEngine: ObservableObject {
 
     static let defaultCategories: [ActivityCategory] = [
         ActivityCategory(name: "Code", colorHint: "systemGreen"),
-        ActivityCategory(name: "Comms", colorHint: "systemBlue"),
+        ActivityCategory(name: "Design", colorHint: "systemPink"),
+        ActivityCategory(name: "Writing", colorHint: "systemOrange"),
+        ActivityCategory(name: "Browsing", colorHint: "systemBlue"),
+        ActivityCategory(name: "Comms", colorHint: "systemPurple"),
+        ActivityCategory(name: "Media", colorHint: "systemRed"),
+        ActivityCategory(name: "Admin", colorHint: "systemYellow"),
         ActivityCategory(name: "Other", colorHint: "systemGray"),
-        ActivityCategory(name: "Focus", colorHint: "systemIndigo"),   // focus-session bucket
-        ActivityCategory(name: "Rest", colorHint: "systemTeal"),      // break bucket
-        ActivityCategory(name: "Private", colorHint: "systemBrown"),  // redacted bucket
+        ActivityCategory(name: "Focus", colorHint: "systemIndigo"),
+        ActivityCategory(name: "Rest", colorHint: "systemTeal"),
+        ActivityCategory(name: "Private", colorHint: "systemBrown"),
     ]
 
     static let defaultRules: [CategoryRule] = [
+        // Code
         CategoryRule(id: UUID(), pattern: "xcode", categoryName: "Code"),
         CategoryRule(id: UUID(), pattern: "vs code", categoryName: "Code"),
         CategoryRule(id: UUID(), pattern: "cursor", categoryName: "Code"),
-        CategoryRule(id: UUID(), pattern: "figma", categoryName: "Other"),   // Design later
+        CategoryRule(id: UUID(), pattern: "iterm", categoryName: "Code"),
+        CategoryRule(id: UUID(), pattern: "terminal", categoryName: "Code"),
+        CategoryRule(id: UUID(), pattern: "sublime", categoryName: "Code"),
+        CategoryRule(id: UUID(), pattern: "nova", categoryName: "Code"),
+        CategoryRule(id: UUID(), pattern: "zed", categoryName: "Code"),
+        CategoryRule(id: UUID(), pattern: "github desktop", categoryName: "Code"),
+        CategoryRule(id: UUID(), pattern: "fork", categoryName: "Code"),
+        CategoryRule(id: UUID(), pattern: "tower", categoryName: "Code"),
+        // Design
+        CategoryRule(id: UUID(), pattern: "figma", categoryName: "Design"),
+        CategoryRule(id: UUID(), pattern: "sketch", categoryName: "Design"),
+        CategoryRule(id: UUID(), pattern: "pixelmator", categoryName: "Design"),
+        CategoryRule(id: UUID(), pattern: "affinity", categoryName: "Design"),
+        CategoryRule(id: UUID(), pattern: "canva", categoryName: "Design"),
+        CategoryRule(id: UUID(), pattern: "blender", categoryName: "Design"),
+        // Writing
+        CategoryRule(id: UUID(), pattern: "notes", categoryName: "Writing"),
+        CategoryRule(id: UUID(), pattern: "bear", categoryName: "Writing"),
+        CategoryRule(id: UUID(), pattern: "ulysses", categoryName: "Writing"),
+        CategoryRule(id: UUID(), pattern: "obsidian", categoryName: "Writing"),
+        CategoryRule(id: UUID(), pattern: "notion", categoryName: "Writing"),
+        CategoryRule(id: UUID(), pattern: "pages", categoryName: "Writing"),
+        CategoryRule(id: UUID(), pattern: "word", categoryName: "Writing"),
+        // Browsing
+        CategoryRule(id: UUID(), pattern: "safari", categoryName: "Browsing"),
+        CategoryRule(id: UUID(), pattern: "chrome", categoryName: "Browsing"),
+        CategoryRule(id: UUID(), pattern: "arc", categoryName: "Browsing"),
+        CategoryRule(id: UUID(), pattern: "firefox", categoryName: "Browsing"),
+        CategoryRule(id: UUID(), pattern: "edge", categoryName: "Browsing"),
+        // Comms
         CategoryRule(id: UUID(), pattern: "slack", categoryName: "Comms"),
         CategoryRule(id: UUID(), pattern: "messages", categoryName: "Comms"),
         CategoryRule(id: UUID(), pattern: "mail", categoryName: "Comms"),
-        CategoryRule(id: UUID(), pattern: "safari", categoryName: "Other"),
-        CategoryRule(id: UUID(), pattern: "chrome", categoryName: "Other"),
-        CategoryRule(id: UUID(), pattern: "arc", categoryName: "Other"),
+        CategoryRule(id: UUID(), pattern: "discord", categoryName: "Comms"),
+        CategoryRule(id: UUID(), pattern: "teams", categoryName: "Comms"),
+        CategoryRule(id: UUID(), pattern: "zoom", categoryName: "Comms"),
+        CategoryRule(id: UUID(), pattern: "facetime", categoryName: "Comms"),
+        CategoryRule(id: UUID(), pattern: "telegram", categoryName: "Comms"),
+        CategoryRule(id: UUID(), pattern: "signal", categoryName: "Comms"),
+        CategoryRule(id: UUID(), pattern: "whatsapp", categoryName: "Comms"),
+        // Media
+        CategoryRule(id: UUID(), pattern: "spotify", categoryName: "Media"),
+        CategoryRule(id: UUID(), pattern: "music", categoryName: "Media"),
+        CategoryRule(id: UUID(), pattern: "podcasts", categoryName: "Media"),
+        CategoryRule(id: UUID(), pattern: "youtube", categoryName: "Media"),
+        CategoryRule(id: UUID(), pattern: "vlc", categoryName: "Media"),
+        CategoryRule(id: UUID(), pattern: "quicktime", categoryName: "Media"),
+        CategoryRule(id: UUID(), pattern: "tv", categoryName: "Media"),
+        // Admin
+        CategoryRule(id: UUID(), pattern: "finder", categoryName: "Admin"),
+        CategoryRule(id: UUID(), pattern: "system settings", categoryName: "Admin"),
+        CategoryRule(id: UUID(), pattern: "settings", categoryName: "Admin"),
+        CategoryRule(id: UUID(), pattern: "activity monitor", categoryName: "Admin"),
+        CategoryRule(id: UUID(), pattern: "disk utility", categoryName: "Admin"),
     ]
 
     /// Frontmost apps whose window titles are never read nor stored. Matched
@@ -565,6 +622,11 @@ final class ActivityEngine: ObservableObject {
             .reduce(0) { $0 + $1.end.timeIntervalSince($1.start) }
         if let seg = segment { total += now.timeIntervalSince(seg.start) }
         return total
+    }
+
+    /// Today's completed activity segments for lightweight panel summaries.
+    func todaySegments() -> [ActivitySegment] {
+        store.todaySegments()
     }
 
     /// Today's per-category totals, sorted descending.

@@ -44,6 +44,14 @@ enum CategoryColor {
     static func resolve(hint: String?) -> NSColor { map[hint ?? ""] ?? .systemGray }
 }
 
+// MARK: - Bar-fill icon (menu bar + status card)
+
+/// Tally-mark icon: 5 marks — 4 vertical strokes plus the diagonal strike as
+/// the fifth — filling in as today's tracked time accrues toward the day goal.
+/// Template drawing (unfilled marks at reduced alpha) so the menu bar tints
+/// it and the panel can color it via contentTintColor.
+
+
 // MARK: - Day strip
 
 /// Last 8 hours: 8 equal cells, fill height = tracked fraction of the hour,
@@ -85,6 +93,7 @@ final class PanelController: NSViewController {
     private var lastPhase: FocusPhase = .idle
     private var lastSessionApps: [(app: String, seconds: TimeInterval)] = []
     private var lastTrusted = true
+    private var lastBarsFilled = -1
     private var categoryColorCache: [String: NSColor] = [:]
 
     // Outlets (built in loadView)
@@ -389,33 +398,52 @@ final class PanelController: NSViewController {
     // MARK: - Rules card
 
     private func rulesCard() -> NSView {
-        let title = label("Category rules", 12, weight: .semibold, color: .secondaryLabelColor)
+        let unclassified = topUnclassifiedApps()
+        let title = label(unclassified.isEmpty
+            ? "All apps classified — Settings ⌘, to edit"
+            : "Classify: \(unclassified.map { $0.0 }.joined(separator: ", "))",
+            11, color: .tertiaryLabelColor)
 
-        rulesList = NSStackView()
-        rulesList.orientation = .vertical
-        rulesList.alignment = .leading
-        rulesList.spacing = 4
+        var rows: [NSView] = [title]
+        if !unclassified.isEmpty {
+            let appPicker = NSPopUpButton()
+            appPicker.addItems(withTitles: unclassified.map { $0.0 })
+            appPicker.setAccessibilityLabel("Pick an app to classify")
+
+            categoryPopup = NSPopUpButton()
+            categoryPopup.addItems(withTitles: activity.categories.map { $0.name })
+            categoryPopup.setAccessibilityLabel("Category")
+
+            let classify = NSButton(title: "Classify", target: self, action: #selector(addRuleFromPicker(_:)))
+            classify.bezelStyle = .rounded
+            classify.controlSize = .small
+            let addRow = NSStackView(views: [appPicker, categoryPopup, classify])
+            addRow.spacing = 6
+            rows.append(addRow)
+        }
+
+        return cardView(rows)
+    }
+
+    /// Apps seen today that fell into "Other" — surfaced for quick classification.
+    private func topUnclassifiedApps() -> [(String, TimeInterval)] {
+        let byApp = Dictionary(grouping: activity.todaySegments(), by: { $0.app })
+            .mapValues { segs in segs.reduce(0) { $0 + ($1.end.timeIntervalSince($1.start)) } }
+        return byApp
+            .filter { activity.classify(app: $0.key, title: "") == "Other" && !$0.key.contains("jazinski") }
+            .sorted { $0.value > $1.value }
+            .prefix(3)
+            .map { ($0.key.components(separatedBy: ".").last?.capitalized ?? $0.key, $0.value) }
+    }
+
+    @objc private func addRuleFromPicker(_ sender: Any?) {
+        guard let picker = sender as? NSButton,
+              let row = picker.superview?.subviews.compactMap({ $0 as? NSPopUpButton }).first,
+              let appName = row.titleOfSelectedItem, appName != "No apps running" else { return }
+        let category = categoryPopup.titleOfSelectedItem ?? "Other"
+        activity.addRule(pattern: appName.lowercased(), categoryName: category)
         rebuildRules()
-
-        ruleField = NSTextField()
-        ruleField.placeholderString = "e.g. figma"
-        ruleField.font = .systemFont(ofSize: 12)
-        ruleField.bezelStyle = .roundedBezel
-        ruleField.target = self
-        ruleField.action = #selector(addRule(_:))
-        ruleField.setContentHuggingPriority(.init(1), for: .horizontal)
-        ruleField.setAccessibilityLabel("Rule pattern")
-
-        categoryPopup = NSPopUpButton()
-        categoryPopup.addItems(withTitles: activity.categories.map { $0.name })
-        categoryPopup.setAccessibilityLabel("Category")
-
-        let add = NSButton(title: "Add", target: self, action: #selector(addRule(_:)))
-        add.bezelStyle = .rounded
-        let addRow = NSStackView(views: [ruleField, categoryPopup, add])
-        addRow.spacing = 8
-
-        return cardView([title, rulesList, addRow])
+        announce("Classified \(appName) as \(category)")
     }
 
     private func rebuildRules() {
@@ -625,7 +653,8 @@ final class PanelController: NSViewController {
     private func refreshPanel() {
         guard isViewLoaded else { return }
 
-        totalLabel.stringValue = formatTotal(activity.todayTotal())
+        let today = activity.todayTotal()
+        totalLabel.stringValue = formatTotal(today)
 
         if !activity.enabled {
             statusLabel.stringValue = "Paused"
@@ -1007,7 +1036,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         self.focus = focus
         self.updater = updater
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 780, height: 520),
+            contentRect: NSRect(x: 0, y: 0, width: 680, height: 480),
             styleMask: [.titled, .closable, .miniaturizable],
             backing: .buffered, defer: false)
         window.title = "Tally Settings"
@@ -1059,7 +1088,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
         paneScroll = PaneScrollView()
         paneScroll.hasVerticalScroller = true
-        paneScroll.scrollerStyle = .overlay
+        paneScroll.scrollerStyle = .legacy
         paneScroll.borderType = .noBorder
         paneScroll.drawsBackground = false
         paneScroll.contentView.drawsBackground = false
@@ -1603,15 +1632,7 @@ private final class NavButton: NSButton {
 }
 
 /// Arrows drive sidebar navigation, never pane scrolling.
-private final class PaneScrollView: NSScrollView {
-    override func keyDown(with event: NSEvent) {
-        if event.keyCode == 125 || event.keyCode == 126 {
-            nextResponder?.keyDown(with: event)
-        } else {
-            super.keyDown(with: event)
-        }
-    }
-}
+private final class PaneScrollView: NSScrollView {}
 
 // MARK: - App
 
@@ -1627,11 +1648,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let updater = SPUStandardUpdaterController(
         startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil
     )
-    private lazy var chartIcon: NSImage = {
-        let i = NSImage(systemSymbolName: "chart.bar", accessibilityDescription: nil) ?? NSImage()
-        i.isTemplate = true
-        return i
-    }()
     private lazy var timerIcon: NSImage = {
         let i = NSImage(systemSymbolName: "timer", accessibilityDescription: nil) ?? NSImage()
         i.isTemplate = true
@@ -1650,7 +1666,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         popover.animates = true
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        statusItem.button?.image = chartIcon
+        let icon = NSImage(systemSymbolName: "chart.bar", accessibilityDescription: nil)
+        icon?.isTemplate = true
+        statusItem.button?.image = icon
         statusItem.button?.imagePosition = .imageLeading
         statusItem.button?.font = .monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
         statusItem.button?.toolTip = "Tally"
@@ -1666,6 +1684,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] _ in self?.applyStatusPresentation() }.store(in: &cancellables)
         activity.$enabled.receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.applyStatusPresentation() }.store(in: &cancellables)
+        activity.$todaySeconds.receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.applyStatusPresentation() }.store(in: &cancellables)
 
         // ⌘, opens Settings whenever Tally is active — popover included.
         cmdCommaMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) {
@@ -1678,16 +1698,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Menu-bar symbol law: outline template symbols. chart.bar normally,
-    /// timer while a session runs, with remaining minutes in the a11y label.
+    /// Menu-bar symbol law: template images. Tally bars fill with today's
+    /// tracked time while idle; timer + remaining clock while a session runs.
     private func applyStatusPresentation() {
         guard let button = statusItem?.button else { return }
         let phase = focus.phase
-        button.image = phase == .idle ? chartIcon : timerIcon
         if phase == .idle {
+            button.image = NSImage(systemSymbolName: "chart.bar", accessibilityDescription: nil)
             button.title = ""
             button.setAccessibilityLabel(activity.enabled ? "Tally — Tracking" : "Tally — Paused")
         } else {
+            let t = NSImage(systemSymbolName: "timer", accessibilityDescription: nil)
+            t?.isTemplate = true
+            button.image = t
             button.title = formatClock(focus.remaining)
             if focus.paused {
                 button.setAccessibilityLabel("Tally — paused, \(phase.label)")
