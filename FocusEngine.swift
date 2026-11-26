@@ -242,6 +242,14 @@ final class FocusEngine: ObservableObject {
         cachedLongBreakCadence = max(1, d.integer(forKey: FocusDefaults.longBreakCadence))
     }
 
+    func resetSettings() {
+        let d = UserDefaults.standard
+        [FocusDefaults.focusMinutes, FocusDefaults.breakMinutes,
+         FocusDefaults.longBreakMinutes, FocusDefaults.longBreakCadence]
+            .forEach { d.removeObject(forKey: $0) }
+        reloadSettings()
+    }
+
     // MARK: - Daily stats
 
     private func rollDailyCyclesIfNeeded() {

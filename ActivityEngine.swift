@@ -372,6 +372,18 @@ final class ActivityEngine: ObservableObject {
         reclassifyOpenSegment()
     }
 
+    func resetSettings() {
+        let d = UserDefaults.standard
+        [ActivityDefaults.rules, ActivityDefaults.categories,
+         ActivityDefaults.idleThreshold, ActivityDefaults.enabled]
+            .forEach { d.removeObject(forKey: $0) }
+        cachedRules = Self.defaultRules
+        cachedCategories = Self.defaultCategories
+        cachedIdleThreshold = 120
+        enabled = true
+        reclassifyOpenSegment()
+    }
+
     /// Rule edits apply from now on: the open segment closes and reopens if
     /// its category would change, so the day bar reflects edits immediately.
     private func reclassifyOpenSegment() {

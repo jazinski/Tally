@@ -4,8 +4,8 @@
 //
 //  Panel + app shell. Engines live in ActivityEngine.swift (tracking) and
 //  FocusEngine.swift (pomodoro); this file only wires them to the chassis:
-//  status card, day strip, focus card, rules card, license card, menu-bar
-//  status item, and the sidebar Settings window (Direction A chassis from
+//  status card, day strip, focus card, menu-bar status item, and the
+//  sidebar Settings window (Direction A chassis from
 //  Align — SettingsWindowController/NavButton/PaneScrollView copy verbatim).
 //  Local-only, zero network ever.
 //
@@ -13,7 +13,7 @@
 //  GCD DispatchSource timers (never RunLoop Timer), dark Aqua, mono digits
 //  for ticking numbers, flock single-instance guard.
 //
-//  v0.1.0 · Built for client #1.
+//  v0.1.1 · Lean popover, Reset, appcast harness.
 //
 
 import AppKit
@@ -26,7 +26,11 @@ enum Theme {
     static let accent   = NSColor(red: 1.0, green: 0.58, blue: 0.10, alpha: 1)
     static let wordmark = "Tally"
     static let tagline  = "Where did your day go?"
-    static let version  = "v0.1.0"
+    static let version  = "v0.1.1"
+}
+
+enum SettingsDefaults {
+    static let lastPane = "settings.lastPane"
 }
 
 // MARK: - Category colors (engine stores system-color hints as strings)
@@ -93,13 +97,13 @@ final class PanelController: NSViewController {
     private var lastPhase: FocusPhase = .idle
     private var lastSessionApps: [(app: String, seconds: TimeInterval)] = []
     private var lastTrusted = true
-    private var lastBarsFilled = -1
     private var categoryColorCache: [String: NSColor] = [:]
 
     // Outlets (built in loadView)
     private var statusLabel: NSTextField!
     private var totalLabel: NSTextField!
     private var currentLabel: NSTextField!
+    private var trackingButton: NSButton!
     private var trustRow: NSView!
     private var topRows: [(row: NSStackView, dot: NSView, name: NSTextField, time: NSTextField)] = []
     private var dayBar: DayBarView!
@@ -110,22 +114,8 @@ final class PanelController: NSViewController {
     private var pauseButton: NSButton!
     private var skipButton: NSButton!
     private var stopButton: NSButton!
-    private var focusSlider: NSSlider!
-    private var breakSlider: NSSlider!
-    private var longBreakSlider: NSSlider!
-    private var cadenceSlider: NSSlider!
-    private var focusValueLabel: NSTextField!
-    private var breakValueLabel: NSTextField!
-    private var longBreakValueLabel: NSTextField!
-    private var cadenceValueLabel: NSTextField!
     private var sessionCard: NSView!
     private var sessionRows: [(row: NSStackView, name: NSTextField, time: NSTextField)] = []
-    private var rulesList: NSStackView!
-    private var ruleField: NSTextField!
-    private var categoryPopup: NSPopUpButton!
-    private var licenseStack: NSStackView!
-    private var keyField: NSTextField!
-    private var licenseError: NSTextField!
 
     init(activity: ActivityEngine, focus: FocusEngine, updater: SPUStandardUpdaterController) {
         self.activity = activity
@@ -161,8 +151,6 @@ final class PanelController: NSViewController {
         root.addArrangedSubview(focusCard())
         sessionCard = buildSessionCard()
         root.addArrangedSubview(sessionCard)
-        root.addArrangedSubview(rulesCard())
-        root.addArrangedSubview(licenseCard())
         root.addArrangedSubview(separator())
         root.addArrangedSubview(footerRow())
 
@@ -215,26 +203,19 @@ final class PanelController: NSViewController {
     // MARK: - Status card
 
     private func statusCard() -> NSView {
-        // Track-activity switch
-        let swTitle = label("Track activity", 12)
-        let sw = NSSwitch()
-        sw.state = activity.enabled ? .on : .off
-        sw.target = self
-        sw.action = #selector(toggleTracking(_:))
-        sw.setAccessibilityLabel("Track activity")
-        let swSpacer = NSView()
-        swSpacer.setContentHuggingPriority(.init(1), for: .horizontal)
-        let switchRow = NSStackView(views: [swTitle, swSpacer, sw])
-        switchRow.spacing = 8
-
         // Status line + today total (mono, ticks live)
         statusLabel = label("Tracking", 13)
         statusLabel.font = roundedFont(13, .semibold)
         totalLabel = label("0m", 15, weight: .semibold, mono: true)
         let todayCap = label("today", 11, color: .secondaryLabelColor)
+        trackingButton = NSButton(title: "Pause tracking", target: self,
+                                  action: #selector(toggleTracking(_:)))
+        trackingButton.bezelStyle = .rounded
+        trackingButton.setAccessibilityLabel("Pause activity tracking")
         let stSpacer = NSView()
         stSpacer.setContentHuggingPriority(.init(1), for: .horizontal)
-        let statusRow = NSStackView(views: [statusLabel, stSpacer, totalLabel, todayCap])
+        let statusRow = NSStackView(views: [statusLabel, stSpacer, totalLabel,
+                                            todayCap, trackingButton])
         statusRow.spacing = 4
 
         currentLabel = label("Nothing tracked yet", 12, color: .secondaryLabelColor)
@@ -251,7 +232,7 @@ final class PanelController: NSViewController {
         trustRow.isHidden = activity.trusted
 
         // Top 3 categories today
-        var views: [NSView] = [switchRow, statusRow, currentLabel, trustRow]
+        var views: [NSView] = [statusRow, currentLabel, trustRow]
         for _ in 0..<3 {
             let dot = NSView()
             dot.wantsLayer = true
@@ -320,46 +301,7 @@ final class PanelController: NSViewController {
         let buttons = NSStackView(views: [startButton, pauseButton, skipButton, stopButton])
         buttons.spacing = 8
 
-        let focusRow = makeSliderRow(title: "Focus", min: 5, max: 60,
-                                     value: focus.focusMinutes, action: #selector(focusSliderChanged(_:)))
-        focusSlider = focusRow.slider; focusValueLabel = focusRow.valueLabel
-        let breakRow = makeSliderRow(title: "Break", min: 1, max: 15,
-                                     value: focus.breakMinutes, action: #selector(breakSliderChanged(_:)))
-        breakSlider = breakRow.slider; breakValueLabel = breakRow.valueLabel
-        let longRow = makeSliderRow(title: "Long break", min: 5, max: 30,
-                                    value: focus.longBreakMinutes, action: #selector(longBreakSliderChanged(_:)))
-        longBreakSlider = longRow.slider; longBreakValueLabel = longRow.valueLabel
-        let cadenceRow = makeSliderRow(title: "Cadence", min: 2, max: 6,
-                                       value: Double(focus.longBreakCadence), action: #selector(cadenceSliderChanged(_:)))
-        cadenceSlider = cadenceRow.slider; cadenceValueLabel = cadenceRow.valueLabel
-        syncSliderLabels()
-
-        return cardView([head, timerRow, buttons, focusRow.row, breakRow.row,
-                         longRow.row, cadenceRow.row])
-    }
-
-    private func makeSliderRow(title: String, min: Double, max: Double,
-                               value: Double, action: Selector)
-    -> (row: NSView, slider: NSSlider, valueLabel: NSTextField) {
-        let t = label(title, 12)
-        t.widthAnchor.constraint(equalToConstant: 84).isActive = true
-        let s = NSSlider(value: value, minValue: min, maxValue: max, target: self, action: action)
-        s.isContinuous = true
-        s.setAccessibilityLabel(title)
-        s.setContentHuggingPriority(.init(1), for: .horizontal)
-        let v = label("", 12, weight: .semibold, mono: true)
-        v.alignment = .right
-        v.widthAnchor.constraint(equalToConstant: 64).isActive = true
-        let row = NSStackView(views: [t, s, v])
-        row.spacing = 8
-        return (row, s, v)
-    }
-
-    private func syncSliderLabels() {
-        focusValueLabel?.stringValue = "\(Int(focus.focusMinutes)) min"
-        breakValueLabel?.stringValue = "\(Int(focus.breakMinutes)) min"
-        longBreakValueLabel?.stringValue = "\(Int(focus.longBreakMinutes)) min"
-        cadenceValueLabel?.stringValue = "every \(focus.longBreakCadence)"
+        return cardView([head, timerRow, buttons])
     }
 
     // MARK: - End-of-session card ("what you actually did")
@@ -395,170 +337,15 @@ final class PanelController: NSViewController {
         syncHeight()
     }
 
-    // MARK: - Rules card
-
-    private func rulesCard() -> NSView {
-        let unclassified = topUnclassifiedApps()
-        let title = label(unclassified.isEmpty
-            ? "All apps classified — Settings ⌘, to edit"
-            : "Classify: \(unclassified.map { $0.0 }.joined(separator: ", "))",
-            11, color: .tertiaryLabelColor)
-
-        var rows: [NSView] = [title]
-        if !unclassified.isEmpty {
-            let appPicker = NSPopUpButton()
-            appPicker.addItems(withTitles: unclassified.map { $0.0 })
-            appPicker.setAccessibilityLabel("Pick an app to classify")
-
-            categoryPopup = NSPopUpButton()
-            categoryPopup.addItems(withTitles: activity.categories.map { $0.name })
-            categoryPopup.setAccessibilityLabel("Category")
-
-            let classify = NSButton(title: "Classify", target: self, action: #selector(addRuleFromPicker(_:)))
-            classify.bezelStyle = .rounded
-            classify.controlSize = .small
-            let addRow = NSStackView(views: [appPicker, categoryPopup, classify])
-            addRow.spacing = 6
-            rows.append(addRow)
-        }
-
-        return cardView(rows)
-    }
-
-    /// Apps seen today that fell into "Other" — surfaced for quick classification.
-    private func topUnclassifiedApps() -> [(String, TimeInterval)] {
-        let byApp = Dictionary(grouping: activity.todaySegments(), by: { $0.app })
-            .mapValues { segs in segs.reduce(0) { $0 + ($1.end.timeIntervalSince($1.start)) } }
-        return byApp
-            .filter { activity.classify(app: $0.key, title: "") == "Other" && !$0.key.contains("jazinski") }
-            .sorted { $0.value > $1.value }
-            .prefix(3)
-            .map { ($0.key.components(separatedBy: ".").last?.capitalized ?? $0.key, $0.value) }
-    }
-
-    @objc private func addRuleFromPicker(_ sender: Any?) {
-        guard let picker = sender as? NSButton,
-              let row = picker.superview?.subviews.compactMap({ $0 as? NSPopUpButton }).first,
-              let appName = row.titleOfSelectedItem, appName != "No apps running" else { return }
-        let category = categoryPopup.titleOfSelectedItem ?? "Other"
-        activity.addRule(pattern: appName.lowercased(), categoryName: category)
-        rebuildRules()
-        announce("Classified \(appName) as \(category)")
-    }
-
-    private func rebuildRules() {
-        guard rulesList != nil else { return }
-        rulesList.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        for rule in activity.rules {
-            let pattern = label(rule.pattern, 12)
-            pattern.lineBreakMode = .byTruncatingMiddle
-            let category = label(rule.categoryName, 12, color: .secondaryLabelColor)
-            let spacer = NSView()
-            spacer.setContentHuggingPriority(.init(1), for: .horizontal)
-            let remove = smallToolButton(symbol: "xmark",
-                                         accLabel: "Remove rule \(rule.pattern)",
-                                         action: #selector(removeRule(_:)))
-            remove.identifier = NSUserInterfaceItemIdentifier(rawValue: rule.id.uuidString)
-            let row = NSStackView(views: [pattern, spacer, category, remove])
-            row.spacing = 8
-            rulesList.addArrangedSubview(row)
-            row.widthAnchor.constraint(equalTo: rulesList.widthAnchor).isActive = true
-        }
-    }
-
-    // MARK: - License card
-
-    private func licenseCard() -> NSView {
-        licenseStack = NSStackView()
-        licenseStack.orientation = .vertical
-        licenseStack.alignment = .leading
-        licenseStack.spacing = 8
-        updateLicenseCard()
-        let card = cardView([licenseStack])
-        return card
-    }
-
-    private func updateLicenseCard() {
-        guard licenseStack != nil else { return }
-        licenseStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
-
-        let title = label("License", 12, weight: .semibold, color: .secondaryLabelColor)
-        let spacer = NSView()
-        spacer.setContentHuggingPriority(.init(1), for: .horizontal)
-
-        if LicenseManager.shared.isPro, let lic = LicenseManager.shared.license {
-            let head = NSStackView(views: [title, spacer, chip("Pro", a11y: "Pro licensed")])
-            head.spacing = 8
-            licenseStack.addArrangedSubview(head)
-            let line = label("Pro — unlimited history. \(lic.email)", 12, color: .secondaryLabelColor)
-            licenseStack.addArrangedSubview(line)
-            let deactivate = linkButton("Deactivate", #selector(deactivateLicense))
-            let deactSpacer = NSView()
-            deactSpacer.setContentHuggingPriority(.init(1), for: .horizontal)
-            let deactRow = NSStackView(views: [deactSpacer, deactivate])
-            licenseStack.addArrangedSubview(deactRow)
-        } else {
-            let head = NSStackView(views: [title, spacer, chip("Free", a11y: "Free plan")])
-            head.spacing = 8
-            licenseStack.addArrangedSubview(head)
-            let line = label("Free — 7 days of history.", 12, color: .secondaryLabelColor)
-            licenseStack.addArrangedSubview(line)
-            let buy = linkButton("Buy Pro — $9.99", #selector(buyPro))
-            buy.heightAnchor.constraint(greaterThanOrEqualToConstant: 24).isActive = true
-            licenseStack.addArrangedSubview(buy)
-
-            keyField = NSTextField()
-            keyField.placeholderString = "License key"
-            keyField.font = .systemFont(ofSize: 12)
-            keyField.bezelStyle = .roundedBezel
-            keyField.target = self
-            keyField.action = #selector(activateLicense(_:))
-            keyField.setContentHuggingPriority(.init(1), for: .horizontal)
-            keyField.setAccessibilityLabel("License key")
-            let activate = NSButton(title: "Activate", target: self, action: #selector(activateLicense(_:)))
-            activate.bezelStyle = .rounded
-            let keyRow = NSStackView(views: [keyField, activate])
-            keyRow.spacing = 8
-            licenseStack.addArrangedSubview(keyRow)
-
-            licenseError = label("", 11, color: .systemRed)
-            licenseStack.addArrangedSubview(licenseError)
-        }
-        for row in licenseStack.arrangedSubviews {
-            row.widthAnchor.constraint(equalTo: licenseStack.widthAnchor).isActive = true
-        }
-    }
-
-    private func chip(_ text: String, a11y: String) -> NSView {
-        let l = label(text, 11, weight: .semibold, color: Theme.accent)
-        let box = NSView()
-        box.wantsLayer = true
-        box.layer?.borderColor = Theme.accent.cgColor
-        box.layer?.borderWidth = 1
-        box.layer?.cornerRadius = 4
-        box.addSubview(l)
-        l.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            l.topAnchor.constraint(equalTo: box.topAnchor, constant: 2),
-            l.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -2),
-            l.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 6),
-            l.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -6),
-        ])
-        box.setAccessibilityElement(true)
-        box.setAccessibilityLabel(a11y)
-        return box
-    }
-
     // MARK: - Footer
 
     private func footerRow() -> NSView {
-        let privacy = label("Local-only, zero telemetry.", 11, color: .secondaryLabelColor)
-        let settings = linkButton("Settings ⌘,", #selector(openSettings))
-        let updates = linkButton("Updates", #selector(checkForUpdatesTapped))
+        let updates = linkButton("Updates…", #selector(checkForUpdatesTapped))
+        let settings = linkButton("Settings…", #selector(openSettings))
         let quit = linkButton("Quit", #selector(quitApp))
         let spacer = NSView()
         spacer.setContentHuggingPriority(.init(1), for: .horizontal)
-        let row = NSStackView(views: [privacy, spacer, settings, updates, quit])
+        let row = NSStackView(views: [spacer, updates, settings, quit])
         row.spacing = 8
         return row
     }
@@ -569,18 +356,6 @@ final class PanelController: NSViewController {
         b.font = .systemFont(ofSize: 11)
         b.controlSize = .small
         b.heightAnchor.constraint(greaterThanOrEqualToConstant: 24).isActive = true
-        return b
-    }
-
-    private func smallToolButton(symbol: String, accLabel: String, action: Selector) -> NSButton {
-        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: accLabel) ?? NSImage()
-        let b = NSButton(image: image, target: self, action: action)
-        b.isBordered = false
-        b.imageScaling = .scaleProportionallyDown
-        b.contentTintColor = .secondaryLabelColor
-        b.setAccessibilityLabel(accLabel)
-        b.widthAnchor.constraint(equalToConstant: 24).isActive = true
-        b.heightAnchor.constraint(equalToConstant: 24).isActive = true
         return b
     }
 
@@ -605,12 +380,9 @@ final class PanelController: NSViewController {
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.refreshPanel() }
             .store(in: &cancellables)
-        NotificationCenter.default.publisher(for: .licenseChanged)
+        activity.$enabled
             .receive(on: RunLoop.main)
-            .sink { [weak self] _ in
-                self?.updateLicenseCard()
-                self?.syncHeight()
-            }
+            .sink { [weak self] _ in self?.refreshPanel() }
             .store(in: &cancellables)
     }
 
@@ -660,13 +432,19 @@ final class PanelController: NSViewController {
             statusLabel.stringValue = "Paused"
             statusLabel.textColor = .secondaryLabelColor
             currentLabel.stringValue = "Tracking off"
+            trackingButton.title = "Resume tracking"
+            trackingButton.setAccessibilityLabel("Resume activity tracking")
         } else if activity.isIdle {
             statusLabel.stringValue = "Idle"
             statusLabel.textColor = .secondaryLabelColor
             currentLabel.stringValue = "Away — not tracking"
+            trackingButton.title = "Pause tracking"
+            trackingButton.setAccessibilityLabel("Pause activity tracking")
         } else {
             statusLabel.stringValue = "Tracking"
             statusLabel.textColor = .systemGreen
+            trackingButton.title = "Pause tracking"
+            trackingButton.setAccessibilityLabel("Pause activity tracking")
             let app = activity.currentApp ?? "Nothing tracked yet"
             let category = activity.currentCategory.map { " — \($0)" } ?? ""
             currentLabel.stringValue = app + category
@@ -763,10 +541,9 @@ final class PanelController: NSViewController {
 
     // MARK: - Actions
 
-    @objc private func toggleTracking(_ sw: NSSwitch) {
-        let on = sw.state == .on
-        activity.enabled = on
-        announce(on ? "Tracking resumed" : "Tracking paused")
+    @objc private func toggleTracking(_ sender: NSButton) {
+        activity.enabled.toggle()
+        announce(activity.enabled ? "Tracking resumed" : "Tracking paused")
         refreshPanel()
     }
 
@@ -786,72 +563,6 @@ final class PanelController: NSViewController {
     @objc private func skipPhase() { focus.skip() }
 
     @objc private func stopFocus() { focus.stop() }
-
-    @objc private func focusSliderChanged(_ s: NSSlider) {
-        focus.focusMinutes = s.doubleValue.rounded()
-        focusValueLabel.stringValue = "\(Int(focus.focusMinutes)) min"
-        if focus.phase == .idle { updateFocusControls() }
-    }
-
-    @objc private func breakSliderChanged(_ s: NSSlider) {
-        focus.breakMinutes = s.doubleValue.rounded()
-        breakValueLabel.stringValue = "\(Int(focus.breakMinutes)) min"
-    }
-
-    @objc private func longBreakSliderChanged(_ s: NSSlider) {
-        focus.longBreakMinutes = s.doubleValue.rounded()
-        longBreakValueLabel.stringValue = "\(Int(focus.longBreakMinutes)) min"
-    }
-
-    @objc private func cadenceSliderChanged(_ s: NSSlider) {
-        focus.longBreakCadence = Int(s.doubleValue.rounded())
-        cadenceValueLabel.stringValue = "every \(focus.longBreakCadence)"
-        rebuildDots()
-    }
-
-    @objc private func addRule(_ sender: Any?) {
-        let pattern = ruleField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !pattern.isEmpty else {
-            announce("Enter a pattern first")
-            return
-        }
-        let category = categoryPopup.titleOfSelectedItem ?? "Other"
-        activity.addRule(pattern: pattern, categoryName: category)
-        ruleField.stringValue = ""
-        rebuildRules()
-        syncHeight()
-        announce("Rule added")
-    }
-
-    @objc private func removeRule(_ sender: NSButton) {
-        guard let idString = sender.identifier?.rawValue, let id = UUID(uuidString: idString) else { return }
-        activity.removeRule(id: id)
-        rebuildRules()
-        syncHeight()
-        announce("Rule removed")
-    }
-
-    @objc private func buyPro() {
-        if let url = URL(string: "https://buy.stripe.com/9B6cMY0Tnf3ygn8dCR4Vy01") {
-            NSWorkspace.shared.open(url)
-        }
-    }
-
-    @objc private func activateLicense(_ sender: Any?) {
-        if LicenseManager.shared.activate(keyField.stringValue) {
-            announce("Pro activated")
-        } else {
-            licenseError.stringValue = "Invalid license key"
-            announce("Invalid license key")
-            return
-        }
-        updateLicenseCard()
-        syncHeight()
-    }
-
-    @objc private func deactivateLicense() {
-        LicenseManager.shared.deactivate()
-    }
 
     @objc private func openSettings() {
         (NSApp.delegate as? AppDelegate)?.openSettings()
@@ -1037,7 +748,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         self.updater = updater
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 680, height: 480),
-            styleMask: [.titled, .closable, .miniaturizable],
+            styleMask: [.titled, .closable],
             backing: .buffered, defer: false)
         window.title = "Tally Settings"
         window.appearance = NSAppearance(named: .darkAqua)
@@ -1049,7 +760,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         super.init(window: window)
         window.delegate = self
         window.contentView = buildRoot()
-        select(.general)
+        let lastPane = Section(rawValue: UserDefaults.standard.integer(
+            forKey: SettingsDefaults.lastPane)) ?? .general
+        select(lastPane)
         wireState()
     }
 
@@ -1088,7 +801,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
         paneScroll = PaneScrollView()
         paneScroll.hasVerticalScroller = true
-        paneScroll.scrollerStyle = .legacy
+        paneScroll.scrollerStyle = .overlay
         paneScroll.borderType = .noBorder
         paneScroll.drawsBackground = false
         paneScroll.contentView.drawsBackground = false
@@ -1120,6 +833,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     private func select(_ section: Section) {
         self.section = section
+        UserDefaults.standard.set(section.rawValue, forKey: SettingsDefaults.lastPane)
         for button in navButtons { button.isActive = button.section == section }
         rebuildPane()
     }
@@ -1321,15 +1035,19 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
                                     isOn: activity.enabled,
                                     action: #selector(toggleTracking(_:)))
         trackingSwitch = sw
-        let (login, _) = switchRow(title: "Launch at Login",
+        let (login, _) = switchRow(title: "Launch at login",
                                    detail: "Start Tally when you sign in",
                                    isOn: LoginItem.isEnabled,
                                    action: #selector(toggleLogin(_:)))
+        let reset = actionRow(title: "Reset settings",
+                              detail: "Restores tracking, classification and focus defaults",
+                              buttonTitle: "Reset",
+                              action: #selector(resetSettings(_:)))
         let updates = actionRow(title: "Check for updates",
                                 detail: "The signed appcast is Tally's only network call — tracking itself never phones home",
                                 buttonTitle: "Check Now",
                                 action: #selector(checkUpdates(_:)))
-        return [cardGroup([track, login]), cardGroup([updates])]
+        return [cardGroup([track, login]), cardGroup([reset, updates])]
     }
 
     private func buildTracking() -> [NSView] {
@@ -1375,9 +1093,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         let pro = infoRow(title: "Pro",
                           detail: "Unlimited + all updates — $9.99 one-time",
                           trailing: LicenseManager.shared.isPro ? "Current" : "")
-        let buy = actionRow(title: "Buy Pro",
+        let buy = actionRow(title: "Buy Pro…",
                             detail: "One-time purchase — the key arrives by email",
-                            buttonTitle: "Buy Pro",
+                            buttonTitle: "Buy Pro…",
                             action: #selector(buyProTapped(_:)))
 
         var stateRows: [NSView] = []
@@ -1406,7 +1124,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             stateRows.append(rowBase(title: "License key",
                                      detail: "Paste the key from your purchase email",
                                      trailing: cluster))
-            let error = label("Invalid license key", 11, color: .systemRed)
+            let error = label("That key isn't valid. Paste the full key from your purchase email.",
+                              11, color: .systemRed)
             error.isHidden = true
             licenseError = error
             stateRows.append(error)
@@ -1484,6 +1203,13 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     @objc private func toggleLogin(_ sw: NSSwitch) { LoginItem.setEnabled(sw.state == .on) }
 
+    @objc private func resetSettings(_ sender: NSButton) {
+        activity.resetSettings()
+        focus.resetSettings()
+        rebuildPane()
+        announce("Settings reset")
+    }
+
     @objc private func checkUpdates(_ sender: NSButton) { updater.checkForUpdates(sender) }
 
     @objc private func stepperChanged(_ stepper: NSStepper) {
@@ -1504,7 +1230,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     }
 
     @objc private func buyProTapped(_ sender: NSButton) {
-        if let url = URL(string: "https://buy.stripe.com/9B6cMY0Tnf3ygn8dCR4Vy01") {
+        if let url = URL(string: "https://sashay.dev/#pricing") {
             NSWorkspace.shared.open(url)
         }
     }
@@ -1515,7 +1241,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             announce("Pro activated")
         } else {
             licenseError?.isHidden = false
-            announce("Invalid license key")
+            announce("Invalid license key. Paste the full key from your purchase email.")
         }
     }
 
@@ -1632,11 +1358,19 @@ private final class NavButton: NSButton {
 }
 
 /// Arrows drive sidebar navigation, never pane scrolling.
-private final class PaneScrollView: NSScrollView {}
+private final class PaneScrollView: NSScrollView {
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 125 || event.keyCode == 126 {
+            nextResponder?.keyDown(with: event)
+        } else {
+            super.keyDown(with: event)
+        }
+    }
+}
 
 // MARK: - App
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var statusItem: NSStatusItem!
     private var popover: NSPopover!
     private var activity: ActivityEngine!
@@ -1654,7 +1388,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return i
     }()
 
+    private func setupEditMenu() {
+        let editMenu = NSMenu(title: "Edit")
+        editMenu.items = [
+            NSMenuItem(title: "Undo", action: Selector(("undo:")), keyEquivalent: "z"),
+            NSMenuItem(title: "Redo", action: Selector(("redo:")), keyEquivalent: "Z"),
+            NSMenuItem.separator(),
+            NSMenuItem(title: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x"),
+            NSMenuItem(title: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c"),
+            NSMenuItem(title: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v"),
+            NSMenuItem(title: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"),
+        ]
+        let mainMenu = NSMenu()
+        let editItem = NSMenuItem()
+        editItem.submenu = editMenu
+        mainMenu.addItem(editItem)
+        NSApplication.shared.mainMenu = mainMenu
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        setupEditMenu()
         activity = ActivityEngine()
         focus = FocusEngine(activity: activity)
         panel = PanelController(activity: activity, focus: focus, updater: updater)
@@ -1664,6 +1417,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         popover.appearance = NSAppearance(named: .darkAqua)
         popover.behavior = .transient
         popover.animates = true
+        popover.delegate = self
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         let icon = NSImage(systemSymbolName: "chart.bar", accessibilityDescription: nil)
@@ -1721,6 +1475,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    func popoverShouldDetach(_ popover: NSPopover) -> Bool { true }
+
     @objc private func togglePopover() {
         guard let button = statusItem.button else { return }
         if let event = NSApp.currentEvent, event.type == .rightMouseUp {
@@ -1758,26 +1514,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings?.window?.makeKeyAndOrderFront(nil)
     }
 }
-
-
-
-    private func setupEditMenu() {
-        let editMenu = NSMenu(title: "Edit")
-        editMenu.items = [
-            NSMenuItem(title: "Undo", action: Selector(("undo:")), keyEquivalent: "z"),
-            NSMenuItem(title: "Redo", action: Selector(("redo:")), keyEquivalent: "Z"),
-            NSMenuItem.separator(),
-            NSMenuItem(title: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x"),
-            NSMenuItem(title: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c"),
-            NSMenuItem(title: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v"),
-            NSMenuItem(title: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"),
-        ]
-        let mainMenu = NSMenu()
-        let editItem = NSMenuItem()
-        editItem.submenu = editMenu
-        mainMenu.addItem(editItem)
-        NSApplication.shared.mainMenu = mainMenu
-    }
 
 #if !SKIP_APP_MAIN
 @main
