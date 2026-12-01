@@ -1107,9 +1107,11 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
             let classify = NSButton(title: "Classify", target: self, action: #selector(addRuleFromPicker(_:)))
             classify.bezelStyle = .rounded
-            classify.controlSize = .small
+            // Portfolio law: standard bezel size (≥24pt tall) and the 4/8/12
+            // spacing rhythm — not .small controls or 6pt gaps.
+            classify.heightAnchor.constraint(greaterThanOrEqualToConstant: 24).isActive = true
             let addRow = NSStackView(views: [appPicker, categoryPopup, classify])
-            addRow.spacing = 6
+            addRow.spacing = 8
             rows.append(addRow)
         }
         rows.append(rulesList)

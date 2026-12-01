@@ -1,12 +1,13 @@
 
-## [0.1.1]
+## [0.1.1] — 2026-11-24 — 🧹 Lean popover, Reset, release rails
+
 ### Security
 
-- **Licensing re-keyed** — new production Ed25519 public key; harness
-  fixtures no longer carry any production credential (runtime throwaway
-  keypairs through the validation seam). **Action required:** re-activate
-  your founder/Pro key; old keys are rejected from this build on.
- — 2026-11-24 — 🧹 Lean popover, Reset, release rails
+- **Licensing re-keyed** — new production Ed25519 public key in the shared
+  License.swift (Tally's harnesses carry no credentials; the validation
+  seam exists for the fleet's throwaway-fixture pattern).
+  **Action required:** re-activate your founder/Pro key; old keys are
+  rejected from this build on.
 
 ### Fixed
 
