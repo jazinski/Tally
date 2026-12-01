@@ -1,32 +1,109 @@
 [
   {
     "directory": "/Users/cjazinski/Tally",
-    "arguments": ["swiftc", "-parse-as-library", "-D", "SKIP_APP_MAIN", "-F", "/Users/cjazinski/Tally/Frameworks", "Tally.swift", "ActivityEngine.swift", "FocusEngine.swift", "License.swift"],
+    "arguments": [
+      "swiftc",
+      "-parse-as-library",
+      "-D",
+      "SKIP_APP_MAIN",
+      "-F",
+      "/Users/cjazinski/Tally/Frameworks",
+      "-sdk",
+      "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk",
+      "Tally.swift",
+      "ActivityEngine.swift",
+      "FocusEngine.swift",
+      "License.swift"
+    ],
     "file": "Tally.swift"
   },
   {
     "directory": "/Users/cjazinski/Tally",
-    "arguments": ["swiftc", "-parse-as-library", "-D", "SKIP_APP_MAIN", "-F", "/Users/cjazinski/Tally/Frameworks", "Tally.swift", "ActivityEngine.swift", "FocusEngine.swift", "License.swift"],
+    "arguments": [
+      "swiftc",
+      "-parse-as-library",
+      "-D",
+      "SKIP_APP_MAIN",
+      "-F",
+      "/Users/cjazinski/Tally/Frameworks",
+      "-sdk",
+      "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk",
+      "Tally.swift",
+      "ActivityEngine.swift",
+      "FocusEngine.swift",
+      "License.swift"
+    ],
     "file": "ActivityEngine.swift"
   },
   {
     "directory": "/Users/cjazinski/Tally",
-    "arguments": ["swiftc", "-parse-as-library", "-D", "SKIP_APP_MAIN", "-F", "/Users/cjazinski/Tally/Frameworks", "Tally.swift", "ActivityEngine.swift", "FocusEngine.swift", "License.swift"],
+    "arguments": [
+      "swiftc",
+      "-parse-as-library",
+      "-D",
+      "SKIP_APP_MAIN",
+      "-F",
+      "/Users/cjazinski/Tally/Frameworks",
+      "-sdk",
+      "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk",
+      "Tally.swift",
+      "ActivityEngine.swift",
+      "FocusEngine.swift",
+      "License.swift"
+    ],
     "file": "FocusEngine.swift"
   },
   {
     "directory": "/Users/cjazinski/Tally",
-    "arguments": ["swiftc", "-parse-as-library", "-D", "SKIP_APP_MAIN", "-F", "/Users/cjazinski/Tally/Frameworks", "Tally.swift", "ActivityEngine.swift", "FocusEngine.swift", "License.swift"],
+    "arguments": [
+      "swiftc",
+      "-parse-as-library",
+      "-D",
+      "SKIP_APP_MAIN",
+      "-F",
+      "/Users/cjazinski/Tally/Frameworks",
+      "-sdk",
+      "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk",
+      "Tally.swift",
+      "ActivityEngine.swift",
+      "FocusEngine.swift",
+      "License.swift"
+    ],
     "file": "License.swift"
   },
   {
     "directory": "/Users/cjazinski/Tally",
-    "arguments": ["swiftc", "-parse-as-library", "-O", "-F", "/Users/cjazinski/Tally/Frameworks", "ActivityEngine.swift", "FocusEngine.swift", "tools/test-engine.swift"],
+    "arguments": [
+      "swiftc",
+      "-parse-as-library",
+      "-O",
+      "-F",
+      "/Users/cjazinski/Tally/Frameworks",
+      "-sdk",
+      "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk",
+      "ActivityEngine.swift",
+      "FocusEngine.swift",
+      "tools/test-engine.swift"
+    ],
     "file": "tools/test-engine.swift"
   },
   {
     "directory": "/Users/cjazinski/Tally",
-    "arguments": ["swiftc", "-parse-as-library", "-D", "SKIP_APP_MAIN", "-F", "/Users/cjazinski/Tally/Frameworks", "Tally.swift", "ActivityEngine.swift", "FocusEngine.swift", "License.swift", "tools/test-settings.swift"],
+    "arguments": [
+      "swiftc",
+      "-parse-as-library",
+      "-D",
+      "SKIP_APP_MAIN",
+      "-F",
+      "/Users/cjazinski/Tally/Frameworks",
+      "-sdk",
+      "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk",
+      "Tally.swift",
+      "ActivityEngine.swift",
+      "FocusEngine.swift",
+      "License.swift",
+      "tools/test-settings.swift"
+    ],
     "file": "tools/test-settings.swift"
   }
 ]
