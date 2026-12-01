@@ -234,11 +234,17 @@ enum EngineTest {
         storeHist.flush(seg(t0900, dur: 1800, app: "today", title: "", cat: "Code"))
         let eHist = ActivityEngine(storeDirectory: dirHist, autostart: false)
         let h = eHist.historyDays(3)
-        check("historyDays count + order", h.count == 3
-              && h[0].dayString == Day.string(for: cal.date(byAdding: .day, value: -2, to: now)!)
-              && h[2].dayString == Day.string(for: now))
-        check("historyDays totals", near(h[0].totalSeconds, 7200) && near(h[1].totalSeconds, 3600)
-              && near(h[2].totalSeconds, 1800))
+        // Guard first: a length regression must produce an honest FAIL,
+        // never a trap in the indexing below.
+        if h.count == 3 {
+            check("historyDays count + order",
+                  h[0].dayString == Day.string(for: cal.date(byAdding: .day, value: -2, to: now)!)
+                  && h[2].dayString == Day.string(for: now))
+            check("historyDays totals", near(h[0].totalSeconds, 7200) && near(h[1].totalSeconds, 3600)
+                  && near(h[2].totalSeconds, 1800))
+        } else {
+            check("historyDays count + order (got \(h.count), want 3)", false)
+        }
 
         // last 8 hours: own dir, seeds placed in known bins
         let dir8 = tmp()
@@ -248,11 +254,16 @@ enum EngineTest {
         store8.flush(seg(now.addingTimeInterval(-3500), dur: 1800, app: "slack", title: "", cat: "Comms"))   // bin 7
         let e8 = ActivityEngine(storeDirectory: dir8, autostart: false)
         let bins = e8.lastEightHours(now: now)
-        check("8 equal bins", bins.count == 8)
-        check("bin 1 dominant Code", bins[1].categoryName == "Code" && near(bins[1].seconds, 1800))
-        check("bin 6 dominant Code", bins[6].categoryName == "Code" && near(bins[6].seconds, 900))
-        check("bin 7 dominant Comms", bins[7].categoryName == "Comms" && near(bins[7].seconds, 1800))
-        check("empty bin reports Other/0", bins[0].categoryName == "Other" && bins[0].seconds == 0)
+        // Guard: a bin-count regression must FAIL honestly, not trap below.
+        if bins.count == 8 {
+            check("8 equal bins", true)
+            check("bin 1 dominant Code", bins[1].categoryName == "Code" && near(bins[1].seconds, 1800))
+            check("bin 6 dominant Code", bins[6].categoryName == "Code" && near(bins[6].seconds, 900))
+            check("bin 7 dominant Comms", bins[7].categoryName == "Comms" && near(bins[7].seconds, 1800))
+            check("empty bin reports Other/0", bins[0].categoryName == "Other" && bins[0].seconds == 0)
+        } else {
+            check("8 equal bins (got \(bins.count), want 8)", false)
+        }
     }
 
     // MARK: - Focus engine

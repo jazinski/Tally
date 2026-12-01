@@ -88,6 +88,51 @@ enum SettingsTest {
               fv.compactMap { $0 as? NSStepper }.count == 4
               && fv.compactMap { $0 as? NSSlider }.isEmpty)
 
+        // --- A FRESH controller restores the persisted pane ---
+        // Regressing init back to select(.general) must fail here, not just
+        // re-check that navigation wrote the default.
+        let wc2 = SettingsWindowController(activity: activity, focus: focus, updater: updater)
+        _ = wc2.window
+        wc2.window?.contentView?.layoutSubtreeIfNeeded()
+        check("fresh settings window restores the Focus pane",
+              allViews(wc2.window!.contentView!).compactMap { $0 as? NSStepper }.count == 4)
+        wc2.window?.close()
+
+        // --- Tracking: quick classify + rule CRUD are real UI, not copy ---
+        // Seed an unclassified app through the real store, then drive the
+        // actual picker, Classify, and Remove buttons.
+        DayStore(directory: store).flush(
+            ActivitySegment(start: Date().addingTimeInterval(-120), end: Date(),
+                            app: "com.example.orphan", title: "", category: "Other"))
+        navigate(wc, "Tracking")
+        var trackingViews = allViews(wc.window!.contentView!)
+        let appPickers = trackingViews.compactMap { $0 as? NSPopUpButton }
+            .filter { $0.accessibilityLabel() == "Pick an app to classify" }
+        check("unclassified app surfaces in the Tracking pane", appPickers.count == 1)
+        if !appPickers.isEmpty {
+            let classify = trackingViews.compactMap { $0 as? NSButton }
+                .first { $0.title == "Classify" }
+            check("Classify button present", classify != nil)
+            if let classify = classify {
+                let before = activity.rules.count
+                classify.performClick(nil)
+                wc.window?.contentView?.layoutSubtreeIfNeeded()
+                check("Classify adds a rule via the real button",
+                      activity.rules.count == before + 1
+                      && activity.rules.contains { $0.pattern == "orphan" })
+                trackingViews = allViews(wc.window!.contentView!)
+                let remove = trackingViews.compactMap { $0 as? NSButton }
+                    .first { $0.accessibilityLabel() == "Remove rule orphan" }
+                check("new rule renders in the rules list", remove != nil)
+                if let remove = remove {
+                    remove.performClick(nil)
+                    wc.window?.contentView?.layoutSubtreeIfNeeded()
+                    check("Remove button deletes the rule",
+                          !activity.rules.contains { $0.pattern == "orphan" })
+                }
+            }
+        }
+
         // --- Reset: dirties every setting, then restores defaults ---
         let baselineRules = activity.rules.count
         focus.focusMinutes = 47

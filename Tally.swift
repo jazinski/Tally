@@ -595,6 +595,23 @@ private func roundedFont(_ size: CGFloat, _ weight: NSFont.Weight) -> NSFont {
     return base
 }
 
+private func smallToolButton(symbol: String, accLabel: String,
+                             target: AnyObject, action: Selector) -> NSButton {
+    let b = NSButton()
+    b.isBordered = false
+    let img = NSImage(systemSymbolName: symbol, accessibilityDescription: accLabel)
+    b.image = img?.withSymbolConfiguration(.init(pointSize: 12, weight: .medium))
+    b.imageScaling = .scaleProportionallyDown
+    b.contentTintColor = .secondaryLabelColor
+    b.target = target
+    b.action = action
+    b.setAccessibilityLabel(accLabel)
+    b.toolTip = accLabel
+    b.widthAnchor.constraint(greaterThanOrEqualToConstant: 24).isActive = true
+    b.heightAnchor.constraint(greaterThanOrEqualToConstant: 24).isActive = true
+    return b
+}
+
 private func cardView(_ subviews: [NSView]) -> NSView {
     let stack = NSStackView(views: subviews)
     stack.orientation = .vertical
@@ -731,6 +748,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private var navButtons: [NavButton] = []
     private var paneScroll: PaneScrollView!
     private var section = Section.general
+    private var rulesList: NSStackView!
+    private var categoryPopup: NSPopUpButton!
     private var trackingSwitch: NSSwitch?
     private var stepperRows: [(stepper: NSStepper, readout: NSTextField,
                                format: (Int) -> String)] = []
@@ -1057,13 +1076,94 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
                               min: 30, max: 600, step: 30,
                               value: UserDefaults.standard.double(forKey: ActivityDefaults.idleThreshold),
                               format: { "\($0) s" })
-        let rules = infoRow(title: "Classification rules",
-                            detail: "First matching pattern wins — patterns are managed from the panel's Category rules card",
-                            trailing: "In panel")
+        // Quick classify + rule CRUD — re-homed from the popover (the lean
+        // pass orphaned ActivityEngine.addRule/removeRule).
         let privacy = rowBase(title: "Privacy",
                               detail: "1Password & Keychain logged title-less as Private. Window titles never leave this Mac.",
                               trailing: NSView())
-        return [cardGroup([idle]), cardGroup([rules, privacy])]
+        return [cardGroup([idle]), rulesCard(), cardGroup([privacy])]
+    }
+
+    // MARK: - Category rules (quick classify + CRUD)
+
+    private func rulesCard() -> NSView {
+        rulesList = NSStackView()
+        rulesList.orientation = .vertical
+        rulesList.alignment = .leading
+        rulesList.spacing = 8
+
+        let header = label("Category rules — first matching pattern wins", 12,
+                           color: .secondaryLabelColor)
+        var rows: [NSView] = [header]
+        let unclassified = topUnclassifiedApps()
+        if !unclassified.isEmpty {
+            let appPicker = NSPopUpButton()
+            appPicker.addItems(withTitles: unclassified.map { $0.0 })
+            appPicker.setAccessibilityLabel("Pick an app to classify")
+
+            categoryPopup = NSPopUpButton()
+            categoryPopup.addItems(withTitles: activity.categories.map { $0.name })
+            categoryPopup.setAccessibilityLabel("Category")
+
+            let classify = NSButton(title: "Classify", target: self, action: #selector(addRuleFromPicker(_:)))
+            classify.bezelStyle = .rounded
+            classify.controlSize = .small
+            let addRow = NSStackView(views: [appPicker, categoryPopup, classify])
+            addRow.spacing = 6
+            rows.append(addRow)
+        }
+        rows.append(rulesList)
+        rebuildRules()
+        return cardView(rows)
+    }
+
+    /// Apps seen today that fell into "Other" — surfaced for quick classification.
+    private func topUnclassifiedApps() -> [(String, TimeInterval)] {
+        let byApp = Dictionary(grouping: activity.todaySegments(), by: { $0.app })
+            .mapValues { segs in segs.reduce(0) { $0 + ($1.end.timeIntervalSince($1.start)) } }
+        return byApp
+            .filter { activity.classify(app: $0.key, title: "") == "Other" && !$0.key.contains("jazinski") }
+            .sorted { $0.value > $1.value }
+            .prefix(3)
+            .map { ($0.key.components(separatedBy: ".").last?.capitalized ?? $0.key, $0.value) }
+    }
+
+    @objc private func addRuleFromPicker(_ sender: Any?) {
+        guard let picker = sender as? NSButton,
+              let row = picker.superview?.subviews.compactMap({ $0 as? NSPopUpButton }).first,
+              let appName = row.titleOfSelectedItem else { return }
+        let category = categoryPopup.titleOfSelectedItem ?? "Other"
+        activity.addRule(pattern: appName.lowercased(), categoryName: category)
+        rebuildRules()
+        announce("Classified \(appName) as \(category)")
+    }
+
+    @objc private func removeRule(_ sender: NSButton) {
+        guard let idString = sender.identifier?.rawValue, let id = UUID(uuidString: idString) else { return }
+        activity.removeRule(id: id)
+        rebuildRules()
+        announce("Rule removed")
+    }
+
+    private func rebuildRules() {
+        guard rulesList != nil else { return }
+        rulesList.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        for rule in activity.rules {
+            let pattern = label(rule.pattern, 12)
+            pattern.lineBreakMode = .byTruncatingMiddle
+            let category = label(rule.categoryName, 12, color: .secondaryLabelColor)
+            let spacer = NSView()
+            spacer.setContentHuggingPriority(.init(1), for: .horizontal)
+            let remove = smallToolButton(symbol: "xmark",
+                                         accLabel: "Remove rule \(rule.pattern)",
+                                         target: self,
+                                         action: #selector(removeRule(_:)))
+            remove.identifier = NSUserInterfaceItemIdentifier(rawValue: rule.id.uuidString)
+            let row = NSStackView(views: [pattern, spacer, category, remove])
+            row.spacing = 8
+            rulesList.addArrangedSubview(row)
+            row.widthAnchor.constraint(equalTo: rulesList.widthAnchor).isActive = true
+        }
     }
 
     private func buildFocus() -> [NSView] {

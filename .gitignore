@@ -1,2 +1,8 @@
 Frameworks/
 .pi/
+
+# generated app + build outputs — the shippable artifact is the notarized zip
+Tally.app/
+build/
+*.app
+*.zip
