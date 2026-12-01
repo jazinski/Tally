@@ -27,7 +27,7 @@ cat > "$APP.app/Contents/Info.plist" << 'PLIST'
     <key>CFBundleIdentifier</key><string>com.jazinski.tally</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>0.1.1</string>
-    <key>CFBundleVersion</key><string>3</string>
+    <key>CFBundleVersion</key><string>4</string>
     <key>LSUIElement</key><true/>
     <key>SUFeedURL</key><string>https://sashay.dev/tally-appcast.xml</string>
     <key>SUPublicEDKey</key><string>04uW74rV4uq9oLDVi3RuyL8kbBRcvWi8MejOsPBUZkE=</string>
