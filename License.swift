@@ -27,8 +27,17 @@ struct License {
 final class LicenseManager {
     static let shared = LicenseManager()
 
-    private static let publicKey = try! Curve25519.Signing.PublicKey(
-        rawRepresentation: Data(base64Encoded: "/eSGg/tkFBIpjfLKT6+zhk7HPtC8FqiZRurFYk3E0CQ=")!)
+    private static let productionPublicKey = try! Curve25519.Signing.PublicKey(
+        rawRepresentation: Data(base64Encoded: "aggMBlmjbPoY+yUCMY6oHZ5v9bG5tHebtqm67gdPkOk=")!)
+
+    /// Test seam: harnesses validate runtime-generated fixtures against a
+    /// throwaway keypair instead of committing production credentials.
+    /// Nothing in the app ever sets this.
+    static var validationKeyOverride: Curve25519.Signing.PublicKey?
+
+    private static var publicKey: Curve25519.Signing.PublicKey {
+        validationKeyOverride ?? productionPublicKey
+    }
 
     private(set) var license: License?
 
