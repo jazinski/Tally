@@ -30,7 +30,7 @@ cat > "$APP.app/Contents/Info.plist" << 'PLIST'
     <key>CFBundleVersion</key><string>4</string>
     <key>LSUIElement</key><true/>
     <key>SUFeedURL</key><string>https://sashay.dev/tally-appcast.xml</string>
-    <key>SUPublicEDKey</key><string>04uW74rV4uq9oLDVi3RuyL8kbBRcvWi8MejOsPBUZkE=</string>
+    <key>SUPublicEDKey</key><string>k9GyfE2+zjRb2T+nqyVnokdj0lrwmYVp7iXmr7/1qL4=</string>
     <key>NSPrincipalClass</key><string>NSApplication</string>
     <key>CFBundleIconFile</key><string>Tally.icns</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>

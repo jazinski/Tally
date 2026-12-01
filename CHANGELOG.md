@@ -3,6 +3,10 @@
 
 ### Security
 
+- **Sparkle appcast key rotated** — the shared EdDSA update-signing key was
+  exposed in a repo's history; every app now verifies updates against a new
+  public key. Installed builds need **one manual update** before
+  auto-updates resume.
 - **Licensing re-keyed** — new production Ed25519 public key in the shared
   License.swift (Tally's harnesses carry no credentials; the validation
   seam exists for the fleet's throwaway-fixture pattern).
