@@ -1,5 +1,12 @@
 
-## [0.1.1] — 2026-11-24 — 🧹 Lean popover, Reset, release rails
+## [0.1.1]
+### Security
+
+- **Licensing re-keyed** — new production Ed25519 public key; harness
+  fixtures no longer carry any production credential (runtime throwaway
+  keypairs through the validation seam). **Action required:** re-activate
+  your founder/Pro key; old keys are rejected from this build on.
+ — 2026-11-24 — 🧹 Lean popover, Reset, release rails
 
 ### Fixed
 
