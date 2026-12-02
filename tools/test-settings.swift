@@ -2,8 +2,11 @@
 //  test-settings.swift — headless harness for the Settings window and
 //  the popover panel: Reset restores engine defaults, the last pane is
 //  remembered, pane controls are the right kind (steppers, not sliders),
-//  and the panel stays within its size budget. Builds the real
-//  controllers against a temp store; no window server, no runloop spin.
+//  and the panel stays within its size budget; the panel base carries an
+//  opaque dark layer fill and card fills resolve dark under a light
+//  ambient appearance (Sashay 0.5.2 port — no vibrancy base, no unscoped
+//  .cgColor). Builds the real controllers against a temp store; no window
+//  server, no runloop spin.
 //
 //  Run:  swiftc -parse-as-library -D SKIP_APP_MAIN \
 //          -F "$(pwd)/Frameworks" \
@@ -71,6 +74,47 @@ enum SettingsTest {
         check("tracking toggle is labelled distinctly from timer pause",
               titles.contains("Pause tracking") && titles.filter { $0 == "Pause" }.count == 1)
         check("panel links to Settings…", titles.contains("Settings…"))
+
+        // --- Opaque dark base + dark-resolved card fills (Sashay 0.5.2 port) ---
+        // The panel base must never rely on popover vibrancy compositing — at
+        // login-time first shows the vibrancy rendered a flat light gray
+        // until the first click forced a re-composite.
+        func luminance(_ cg: CGColor) -> Double? {
+            guard let c = NSColor(cgColor: cg)?.usingColorSpace(.sRGB) else { return nil }
+            return 0.2126 * Double(c.redComponent)
+                 + 0.7152 * Double(c.greenComponent)
+                 + 0.0722 * Double(c.blueComponent)
+        }
+        if let base = panel.view.layer?.backgroundColor, let lum = luminance(base) {
+            let baseOK = lum > 0.05 && lum < 0.30
+            if !baseOK { print(String(format: "FAIL panel base fill lum=%.3f, want dark", lum)) }
+            check("panel base has an opaque dark layer fill", baseOK)
+        } else {
+            check("panel base has an opaque dark layer fill", false)
+        }
+        // Card fills resolve dark regardless of ambient appearance: a
+        // light-mode Mac used to get light cards (unscoped .cgColor snapshots
+        // follow the ambient drawing appearance) on the pinned-dark panel.
+        // NSApp.appearance alone doesn't move unhosted unscoped resolution,
+        // so the panel is also loaded inside a scoped light drawing
+        // appearance — the fills must still resolve dark on any machine.
+        NSApp.appearance = NSAppearance(named: .aqua)
+        let lightPanel = PanelController(activity: activity, focus: focus, updater: updater)
+        NSAppearance(named: .aqua)?.performAsCurrentDrawingAppearance {
+            _ = lightPanel.view
+        }
+        lightPanel.view.layoutSubtreeIfNeeded()
+        var cardDark = false
+        func walk(_ view: NSView) {
+            if let layer = view.layer, layer.cornerRadius == 10,
+               let bg = layer.backgroundColor, let lum = luminance(bg) {
+                cardDark = cardDark || (lum > 0.05 && lum < 0.30)
+            }
+            view.subviews.forEach(walk)
+        }
+        walk(lightPanel.view)
+        check("a card fill resolves dark under a light ambient appearance", cardDark)
+        NSApp.appearance = nil
 
         // --- Settings: last pane remembered across navigation ---
         let wc = SettingsWindowController(activity: activity, focus: focus, updater: updater)

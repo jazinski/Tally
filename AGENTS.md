@@ -31,6 +31,18 @@ first — it is the portfolio law and applies here in full.
   Harnesses (`tools/test-engine.swift`, `tools/test-settings.swift`) are
   safe: headless, temp stores, hermetic defaults domains.
 
+## Common Mistakes That Shipped Bugs
+
+Scars ported from Sashay 0.5.2 — same chassis, same failure modes. (Two of
+Sashay 0.5.2's other fixes don't apply here: Tally has no Pro-gated UI
+controls, and its engine only *measures* idle — it never posts synthetic
+events.)
+
+| Bug                                          | Root cause                                                                                 | Rule it created                                                                                                  |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| Popover background light on login-time first show | The panel base was the popover's vibrancy, which composites against an immature backdrop until the first re-composite | Pin an opaque dark-resolved semantic fill on the content view (`darkCGColor(.underPageBackgroundColor)`); never rely on popover vibrancy for the panel base |
+| Light cards on light-mode Macs | Layer fills snapshot unscoped `.cgColor` at build time — resolution follows the system appearance, not the pinned dark Aqua | Resolve every layer-backed fill through the pinned dark appearance (`darkCGColor(.controlBackgroundColor)` etc.) — harness asserts card luminance under a light ambient appearance |
+
 ## Harnesses
 
 ```

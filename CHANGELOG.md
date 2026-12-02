@@ -1,4 +1,31 @@
 
+## [0.1.2] — 2026-12-02 — 🎨 Panel compositing fixes (Sashay 0.5.2 port)
+
+### Fixed
+
+- **Popover renders light on first show at login** (ported from Sashay
+  0.5.2). The panel's base relied on the popover's vibrancy material,
+  which composites against an immature backdrop on login-time first
+  shows — a flat light gray until the first click forced a re-composite.
+  The content view now paints an opaque dark-resolved
+  `underPageBackgroundColor` fill, so the panel is dark on any backdrop,
+  key or not, first show or fiftieth.
+- **Cards on light-mode Macs** (ported from Sashay 0.5.2). Layer
+  backgrounds snapshot their fill at build time; unscoped `.cgColor`
+  resolution followed the system appearance, so a light-mode Mac got
+  light cards (and washed-out category/cycle dots) on the pinned-dark
+  panel. Every layer-backed fill (popover cards, category dots, cycle
+  dots, settings sidebar/cards/hairlines) now resolves through the pinned
+  dark appearance (`darkCGColor`).
+
+### Notes
+
+- Two of Sashay 0.5.2's fixes don't apply to Tally and were not ported:
+  the visible-Pro-gate work (Tally has no Pro-gated controls — the License
+  pane presents tiers, nothing is gated) and the event-delivery settle
+  (Tally only *measures* idle via `CGEventSource` — it never posts
+  synthetic events).
+
 ## [0.1.1] — 2026-11-24 — 🧹 Lean popover, Reset, release rails
 
 ### Security

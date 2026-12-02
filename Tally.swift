@@ -13,7 +13,7 @@
 //  GCD DispatchSource timers (never RunLoop Timer), dark Aqua, mono digits
 //  for ticking numbers, flock single-instance guard.
 //
-//  v0.1.1 · Lean popover, Reset, appcast harness.
+//  v0.1.2 · Opaque panel base, dark-resolved layer fills (Sashay 0.5.2 port).
 //
 
 import AppKit
@@ -26,7 +26,7 @@ enum Theme {
     static let accent   = NSColor(red: 1.0, green: 0.58, blue: 0.10, alpha: 1)
     static let wordmark = "Tally"
     static let tagline  = "Where did your day go?"
-    static let version  = "v0.1.1"
+    static let version  = "v0.1.2"
 }
 
 enum SettingsDefaults {
@@ -144,6 +144,17 @@ final class PanelController: NSViewController {
         ])
         view = container
         view.appearance = NSAppearance(named: .darkAqua)
+        // Opaque charcoal base. The popover's vibrancy material composites
+        // against whatever the WindowServer has behind it — at login-time
+        // first shows that backdrop is immature and the panel renders a flat
+        // light gray until something forces a re-composite (the user's first
+        // click). A solid semantic fill — resolved dark, never dynamic —
+        // makes the panel dark on any backdrop, key or not, first show or
+        // fiftieth. underPageBackgroundColor(dark) ≈ the vibrancy look it
+        // replaces; the cards' controlBackgroundColor (0.118) stays a step
+        // darker so the grouped look survives.
+        view.wantsLayer = true
+        view.layer?.backgroundColor = darkCGColor(.underPageBackgroundColor)
 
         root.addArrangedSubview(headerRow())
         root.addArrangedSubview(statusCard())
@@ -463,7 +474,7 @@ final class PanelController: NSViewController {
             if i < cats.count {
                 r.name.stringValue = cats[i].name
                 r.time.stringValue = formatTotal(cats[i].seconds)
-                r.dot.layer?.backgroundColor = color(for: cats[i].name).cgColor
+                r.dot.layer?.backgroundColor = darkCGColor(color(for: cats[i].name))
             }
         }
 
@@ -510,7 +521,7 @@ final class PanelController: NSViewController {
         for i in 0..<cadence {
             let d = NSView()
             d.wantsLayer = true
-            d.layer?.backgroundColor = (i < position ? Theme.accent : NSColor.quaternaryLabelColor).cgColor
+            d.layer?.backgroundColor = darkCGColor(i < position ? Theme.accent : .quaternaryLabelColor)
             d.layer?.cornerRadius = 3
             d.widthAnchor.constraint(equalToConstant: 6).isActive = true
             d.heightAnchor.constraint(equalToConstant: 6).isActive = true
@@ -612,6 +623,19 @@ private func smallToolButton(symbol: String, accLabel: String,
     return b
 }
 
+/// Dynamic NSColor → CGColor resolved against the pinned dark appearance.
+/// Layer backgrounds snapshot their fill at assignment time; an unscoped
+/// `.cgColor` follows the ambient context (nil while a view is being built
+/// unhosted → system appearance), so a light-mode Mac got light cards on the
+/// pinned-dark panel. Always resolve through this helper.
+private func darkCGColor(_ color: NSColor) -> CGColor {
+    var resolved = color.cgColor
+    if let dark = NSAppearance(named: .darkAqua) {
+        dark.performAsCurrentDrawingAppearance { resolved = color.cgColor }
+    }
+    return resolved
+}
+
 private func cardView(_ subviews: [NSView]) -> NSView {
     let stack = NSStackView(views: subviews)
     stack.orientation = .vertical
@@ -623,7 +647,7 @@ private func cardView(_ subviews: [NSView]) -> NSView {
     let box = NSView()
     box.wantsLayer = true
     box.layer?.cornerRadius = 10
-    box.layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
+    box.layer?.backgroundColor = darkCGColor(.controlBackgroundColor)
     box.addSubview(stack)
     stack.translatesAutoresizingMaskIntoConstraints = false
     NSLayoutConstraint.activate([
@@ -795,12 +819,12 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
         let sidebar = NSView()
         sidebar.wantsLayer = true
-        sidebar.layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
+        sidebar.layer?.backgroundColor = darkCGColor(.controlBackgroundColor)
         root.addSubview(sidebar)
 
         let hairline = NSView()
         hairline.wantsLayer = true
-        hairline.layer?.backgroundColor = NSColor.separatorColor.cgColor
+        hairline.layer?.backgroundColor = darkCGColor(.separatorColor)
         root.addSubview(hairline)
 
         let nav = NSStackView()
@@ -915,9 +939,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         let box = NSView()
         box.wantsLayer = true
         box.layer?.cornerRadius = 10
-        box.layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
+        box.layer?.backgroundColor = darkCGColor(.controlBackgroundColor)
         box.layer?.borderWidth = 1
-        box.layer?.borderColor = NSColor.separatorColor.cgColor
+        box.layer?.borderColor = darkCGColor(.separatorColor)
 
         let stack = NSStackView()
         stack.orientation = .vertical
@@ -946,7 +970,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private func addHairline(to stack: NSStackView) {
         let hairline = NSView()
         hairline.wantsLayer = true
-        hairline.layer?.backgroundColor = NSColor.separatorColor.cgColor
+        hairline.layer?.backgroundColor = darkCGColor(.separatorColor)
         stack.addArrangedSubview(hairline)
         hairline.heightAnchor.constraint(equalToConstant: 1).isActive = true
         hairline.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
