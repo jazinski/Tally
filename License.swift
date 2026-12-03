@@ -35,6 +35,11 @@ final class LicenseManager {
     /// Nothing in the app ever sets this.
     static var validationKeyOverride: Curve25519.Signing.PublicKey?
 
+    /// Test seam: harness binaries run bundle-less (nil bundleIdentifier),
+    /// so they set this to exercise app-bound keys. Nothing in the app ever
+    /// sets this — real apps always carry their own bundle id.
+    static var appIdentifierOverride: String?
+
     private static var publicKey: Curve25519.Signing.PublicKey {
         validationKeyOverride ?? productionPublicKey
     }
@@ -87,6 +92,15 @@ final class LicenseManager {
               let plan = obj["plan"] as? String,
               let email = obj["email"] as? String
         else { return nil }
+        // Payload-bound per-app keys (Sashay 0.5.3 port): the payload names
+        // the app it unlocks (bundle id). "*" unlocks the whole fleet
+        // (founder/bundle keys); a missing app field is a legacy fleet-wide
+        // key. Strict by default: without a known own-app id, app-bound keys
+        // are rejected.
+        let ownApp = appIdentifierOverride ?? Bundle.main.bundleIdentifier
+        if let bound = obj["app"] as? String, bound != "*", bound != ownApp {
+            return nil
+        }
         let exp = obj["exp"] as? Int ?? 0
         return License(plan: plan, email: email,
                        expires: exp > 0 ? Date(timeIntervalSince1970: Double(exp)) : nil)

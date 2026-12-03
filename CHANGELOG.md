@@ -1,6 +1,13 @@
 
 ## [0.1.2] — 2026-12-02 — 🎨 Panel compositing fixes (Sashay 0.5.2 port)
 
+### Added
+
+- **Payload-bound per-app license keys** (Sashay 0.5.3 port): the signed
+  payload names the app it unlocks — a Pose key no longer unlocks Stash.
+  Wildcard and legacy keys stay fleet-wide; harness seam
+  `LicenseManager.appIdentifierOverride`.
+
 ### Fixed
 
 - **Popover renders light on first show at login** (ported from Sashay
